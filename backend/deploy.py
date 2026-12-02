@@ -13,10 +13,15 @@ ZIP_PATH = BASE_DIR / ".lambda-build" / "personaai-lambda.zip"
 
 # Files required by our Lambda application
 APP_FILES = [
-    "server.py",
+     "server.py",
     "lambda_handler.py",
     "context.py",
     "resources.py",
+    "retrieval.py",
+    "embeddings.py",
+    "bm25.py",
+    "hybrid.py",
+    "rag_pipeline.py",
 ]
 
 
@@ -66,6 +71,20 @@ def build():
 
     # 5. Copy professional knowledge files
     shutil.copytree(BASE_DIR / "data", package_dir / "data")
+
+    # Package the prebuilt RAG knowledge index
+    index_dir = BASE_DIR / "index"
+
+    required_files = ["index.faiss", "chunks.json"]
+
+    for filename in required_files:
+        if not (index_dir / filename).is_file():
+            raise FileNotFoundError(
+                f"Missing RAG index file: {filename}"
+            )
+
+    shutil.copytree(index_dir, package_dir / "index")
+
 
     # 6. Create Lambda ZIP package
     with zipfile.ZipFile(

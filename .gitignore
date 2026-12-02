@@ -24,3 +24,6 @@ crash.*.log
 
 # Infracost local files
 **/.infracost/
+
+# Generated RAG index
+backend/index/

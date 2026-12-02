@@ -192,6 +192,12 @@ resource "aws_lambda_function" "api" {
     aws_iam_role_policy.lambda_bedrock,
     aws_iam_role_policy.lambda_s3_memory
   ]
+  lifecycle {
+    ignore_changes = [
+      filename,
+      source_code_hash,
+    ]
+  }
 }
 
 # HTTP API for PersonaAI
