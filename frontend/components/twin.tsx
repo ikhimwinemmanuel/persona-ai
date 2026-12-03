@@ -3,6 +3,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface Message {
     id: string;
@@ -99,7 +101,7 @@ export default function Twin() {
                     <Bot className="w-6 h-6" />
                     PersonaAI
                 </h2>
-                <p className="text-sm text-slate-300 mt-1">Your personal AI-powered assistant</p>
+                <p className="text-sm text-slate-300 mt-1">Emmanuel's personal AI-powered assistant</p>
             </div>
 
             {/* Messages */}
@@ -108,7 +110,7 @@ export default function Twin() {
                     <div className="text-center text-gray-500 mt-8">
                         <Bot className="w-12 h-12 mx-auto mb-3 text-gray-400" />
                         <p>Hello! I'm PersonaAI.</p>
-                        <p className="text-sm mt-2">Ask me anything about AI deployment!</p>
+                        <p className="text-sm mt-2">Ask me anything about Emmanuel's professional information!</p>
                     </div>
                 )}
 
@@ -134,7 +136,30 @@ export default function Twin() {
                                     : 'bg-white border border-gray-200 text-gray-800'
                             }`}
                         >
-                            <p className="whitespace-pre-wrap">{message.content}</p>
+                            {message.role === 'assistant' ? (
+                                <div className="prose prose-sm prose-slate max-w-none break-words">
+                                    <ReactMarkdown
+                                        remarkPlugins={[remarkGfm]}
+                                        skipHtml
+                                        components={{
+                                            a: ({ href, children }) => (
+                                                <a
+                                                    href={href}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    {children}
+                                                </a>
+                                            ),
+                                        }}
+                                    >
+                                        {message.content}
+                                    </ReactMarkdown>
+                                </div>
+                            ) : (
+                                <p className="whitespace-pre-wrap">{message.content}</p>
+                            )}
+
                             <p
                                 className={`text-xs mt-1 ${
                                     message.role === 'user' ? 'text-slate-300' : 'text-gray-500'
@@ -156,10 +181,8 @@ export default function Twin() {
 
                 {isLoading && (
                     <div className="flex gap-3 justify-start">
-                        <div className="flex-shrink-0">
-                            <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center">
-                                <Bot className="w-5 h-5 text-white" />
-                            </div>
+                        <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center">
+                            <Bot className="w-5 h-5 text-white" />
                         </div>
                         <div className="bg-white border border-gray-200 rounded-lg p-3">
                             <div className="flex space-x-2">
