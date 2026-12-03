@@ -118,7 +118,7 @@ def call_bedrock(conversation: List[Dict], user_message: str) -> str:
 
 
     # Retrieve relevant professional information
-    retrieved_chunks = retrieve_context(user_message)
+    retrieved_chunks = retrieve_context(user_message, top_k=5)
 
     # Format retrieved information with source references
     evidence = "\n\n".join(

@@ -17,11 +17,16 @@ def test_bedrock_receives_retrieved_context(monkeypatch):
     ]
 
     # Replace real retrieval with predictable test data
+
+    fake_retrieval = MagicMock(return_value=fake_chunks)
+
     monkeypatch.setattr(
         server,
-        "retrieve_context",
-        lambda question: fake_chunks,
+        "retrieve_context", 
+        fake_retrieval,
+        
     )
+    
 
     # Replace the system prompt
     monkeypatch.setattr(
@@ -52,6 +57,7 @@ def test_bedrock_receives_retrieved_context(monkeypatch):
     question = "What did Emmanuel build at BILLINI?"
 
     response = server.call_bedrock([], question)
+    fake_retrieval.assert_called_once_with(question, top_k=5)
 
     # Verify the answer
     assert "AI analytics agent" in response
