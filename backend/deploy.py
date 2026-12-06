@@ -4,16 +4,18 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+
 # Locate the backend directory
 BASE_DIR = Path(__file__).resolve().parent
 
 # Define build paths
 BUILD_DIR = BASE_DIR / ".lambda-build"
-ZIP_PATH = BASE_DIR / ".lambda-build" / "personaai-lambda.zip"
+ZIP_PATH = BUILD_DIR / "personaai-lambda.zip"
 
-# Files required by our Lambda application
+
+# Application files required by AWS Lambda
 APP_FILES = [
-     "server.py",
+    "server.py",
     "lambda_handler.py",
     "context.py",
     "resources.py",
@@ -22,6 +24,12 @@ APP_FILES = [
     "bm25.py",
     "hybrid.py",
     "rag_pipeline.py",
+
+    # Native Bedrock tool calling and Slack notifications
+    "tools.py",
+    "tool_handler.py",
+    "slack_client.py",
+    "notification_guard.py",
 ]
 
 
@@ -49,7 +57,7 @@ def build():
         check=True,
     )
 
-    # 3. Install dependencies inside Linux Docker
+    # 3. Install Linux-compatible dependencies using Docker
     subprocess.run(
         [
             "docker", "run", "--rm",
@@ -67,15 +75,24 @@ def build():
 
     # 4. Copy application source files
     for filename in APP_FILES:
-        shutil.copy2(BASE_DIR / filename, package_dir / filename)
+        shutil.copy2(
+            BASE_DIR / filename,
+            package_dir / filename,
+        )
 
     # 5. Copy professional knowledge files
-    shutil.copytree(BASE_DIR / "data", package_dir / "data")
+    shutil.copytree(
+        BASE_DIR / "data",
+        package_dir / "data",
+    )
 
     # Package the prebuilt RAG knowledge index
     index_dir = BASE_DIR / "index"
 
-    required_files = ["index.faiss", "chunks.json"]
+    required_files = [
+        "index.faiss",
+        "chunks.json",
+    ]
 
     for filename in required_files:
         if not (index_dir / filename).is_file():
@@ -83,18 +100,22 @@ def build():
                 f"Missing RAG index file: {filename}"
             )
 
-    shutil.copytree(index_dir, package_dir / "index")
+    shutil.copytree(
+        index_dir,
+        package_dir / "index",
+    )
 
-
-    # 6. Create Lambda ZIP package
+    # 6. Create the Lambda ZIP package
     with zipfile.ZipFile(
-        ZIP_PATH, "w", zipfile.ZIP_DEFLATED
+        ZIP_PATH,
+        "w",
+        zipfile.ZIP_DEFLATED,
     ) as archive:
         for file in package_dir.rglob("*"):
             if file.is_file():
                 archive.write(
                     file,
-                    file.relative_to(package_dir)
+                    file.relative_to(package_dir),
                 )
 
     print(f"Lambda package created: {ZIP_PATH}")
