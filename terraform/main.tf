@@ -1,3 +1,4 @@
+
 # Get information about the current AWS account
 data "aws_caller_identity" "current" {}
 
@@ -130,7 +131,7 @@ resource "aws_iam_role_policy" "lambda_bedrock" {
   })
 }
 
-# Allow Lambda to access its conversation memory bucket
+# Allow Lambda to access conversation history and notification claims
 resource "aws_iam_role_policy" "lambda_s3_memory" {
   name = "${local.name_prefix}-s3-memory-policy"
   role = aws_iam_role.lambda_role.id
@@ -139,6 +140,7 @@ resource "aws_iam_role_policy" "lambda_s3_memory" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid    = "ConversationMemory"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
@@ -147,16 +149,26 @@ resource "aws_iam_role_policy" "lambda_s3_memory" {
         Resource = "${aws_s3_bucket.memory.arn}/sessions/*"
       },
       {
+        Sid    = "ListConversationSessions"
         Effect = "Allow"
         Action = [
           "s3:ListBucket"
         ]
         Resource = aws_s3_bucket.memory.arn
+
         Condition = {
           StringLike = {
             "s3:prefix" = ["sessions/*"]
           }
         }
+      },
+      {
+        Sid    = "CreateNotificationClaims"
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject"
+        ]
+        Resource = "${aws_s3_bucket.memory.arn}/notification-dedupe/*"
       }
     ]
   })
@@ -192,6 +204,7 @@ resource "aws_lambda_function" "api" {
     aws_iam_role_policy.lambda_bedrock,
     aws_iam_role_policy.lambda_s3_memory
   ]
+
   lifecycle {
     ignore_changes = [
       filename,
