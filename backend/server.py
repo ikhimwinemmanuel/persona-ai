@@ -16,6 +16,12 @@ import boto3
 import json
 import os
 import uuid
+import re
+
+import time
+
+from notification_guard import deliver_notification_once
+from slack_client import send_slack_notification
 
 
 # Load local environment variables.
@@ -188,6 +194,134 @@ def save_conversation(
         )
 
 
+# Optional visitor contact follow-up
+CONTACT_PREFIX = "Share my email:"
+
+CONTACT_INVITATION = (
+    "\n\nIf you'd like Emmanuel to contact you personally, "
+    "you can optionally share your email address. "
+    "Reply with 'Share my email: you@example.com'. "
+    "Your email will be forwarded privately to Emmanuel "
+    "via Slack for this enquiry. "
+    "You can also reply 'No thanks'."
+)
+
+CONFIRMED_NOTIFICATION_REPLY = (
+    "I don't have that information, but I've forwarded "
+    "your enquiry to Emmanuel through Slack."
+    + CONTACT_INVITATION
+)
+
+
+def valid_contact_email(email: str) -> bool:
+    """Validate the format of an optional visitor email."""
+
+    if not isinstance(email, str):
+        return False
+
+    if not email or len(email) > 254:
+        return False
+
+    pattern = (
+        r"[A-Za-z0-9][A-Za-z0-9._%+\-]*@"
+        r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
+    )
+
+    if not re.fullmatch(pattern, email):
+        return False
+
+    local, domain = email.rsplit("@", 1)
+
+    return (
+        len(local) <= 64
+        and not local.endswith(".")
+        and ".." not in local
+        and all(
+            len(label) <= 63
+            and not label.startswith("-")
+            and not label.endswith("-")
+            for label in domain.split(".")
+        )
+    )
+
+
+def forward_contact_email(
+    session_id: str,
+    email: str,
+    original_question: str,
+) -> str:
+    """Forward a visitor's consented contact email to Slack."""
+
+    # Never forward contact details while notifications are disabled.
+    if not ENABLE_SLACK_NOTIFICATIONS:
+        return (
+            "Contact forwarding is currently unavailable. "
+            "Your email has not been forwarded."
+        )
+
+    # Validate again before performing an external action.
+    if not valid_contact_email(email):
+        return "Please provide a valid email address."
+
+    try:
+        result = deliver_notification_once(
+            s3_client=notification_s3,
+            bucket=S3_BUCKET,
+            session_id=session_id,
+
+            # S3 hashes this identifier instead of storing
+            # the email address as a readable object key.
+            question=(
+                f"contact:{original_question}:{email.casefold()}"
+            ),
+
+            reason="Optional visitor contact follow-up",
+            timestamp=int(time.time()),
+
+            # Reuse the existing Slack sender.
+            send_notification=lambda question, reason: (
+                send_slack_notification(
+                    question=original_question,
+                    reason=(
+                        "The visitor voluntarily shared "
+                        "this email for a personal response: "
+                        f"{email}"
+                    ),
+                )
+            ),
+        )
+
+    except (ClientError, ValueError) as error:
+        print(
+            "Contact forwarding failed:",
+            type(error).__name__,
+        )
+
+        return (
+            "I couldn't confirm delivery of your email. "
+            "You can also contact Emmanuel through the contact form at the bottom of his portfolio: "
+            "https://ikhimwinemmanuel.github.io/"
+        )
+
+    if result["status"] == "accepted":
+        return (
+            "Thank you! Your email address has been "
+            "forwarded to Emmanuel for this enquiry."
+        )
+
+    if result["status"] == "duplicate":
+        return (
+            "Your contact information was already submitted "
+            "for this enquiry. No duplicate notification was sent."
+        )
+
+    return (
+        "I couldn't confirm delivery of your email. "
+        "You can also contact Emmanuel through the contact form at the bottom of his portfolio: "
+        "https://ikhimwinemmanuel.github.io/"
+    )
+
+
 # Notification response handling
 def notification_visitor_response(result: dict) -> str:
     """
@@ -200,11 +334,7 @@ def notification_visitor_response(result: dict) -> str:
     status = result.get("status")
 
     if status == "accepted" and result.get("sent") is True:
-        return (
-            "I don't have access to Emmanuel's availability, "
-            "but I've forwarded your question to his Slack channel. "
-            "I can't guarantee a personal response."
-        )
+        return CONFIRMED_NOTIFICATION_REPLY
 
     if status == "duplicate":
         return (
@@ -226,6 +356,8 @@ def notification_visitor_response(result: dict) -> str:
         "I can't verify that information right now. "
         "No notification has been sent."
     )
+
+
 
 
 # Amazon Bedrock inference
@@ -493,6 +625,115 @@ async def chat(request: ChatRequest):
         # Retrieve conversation history.
         conversation = load_conversation(session_id)
 
+        # Check whether the visitor has a pending contact invitation.
+        last_message = conversation[-1] if conversation else {}
+
+        pending_question = last_message.get("pending_contact_for")
+        offered_at = last_message.get("contact_offered_at", 0)
+
+        # The invitation expires after one hour.
+        contact_offer_valid = bool(
+            pending_question
+            and time.time() - offered_at <= 3600
+        )
+
+        visitor_text = request.message.strip()
+
+        is_contact_attempt = visitor_text.casefold().startswith(
+            "share my email"
+        )
+        is_bare_email = valid_contact_email(visitor_text)
+        is_decline = (
+            contact_offer_valid
+            and visitor_text.casefold() in {
+                "no",
+                "no thanks",
+                "no, thanks",
+                "skip",
+            }
+        )
+
+        if is_contact_attempt or is_bare_email or is_decline:
+            keep_offer = False
+
+            if is_decline:
+                assistant_response = (
+                    "No problem! Sharing your email is optional."
+                )
+
+            elif not contact_offer_valid:
+                assistant_response = (
+                    "I can only collect contact details after "
+                    "a recent professional enquiry. "
+                    "You can also reach Emmanuel through "
+                    "his portfolio: "
+                    "https://ikhimwinemmanuel.github.io/"
+                )
+
+            elif is_bare_email:
+                # An email alone is not explicit consent.
+                assistant_response = (
+                    "To confirm you'd like to share your email "
+                    "with Emmanuel, please reply with "
+                    "'Share my email: you@example.com'."
+                )
+                keep_offer = True
+
+            else:
+                email = (
+                    visitor_text[len(CONTACT_PREFIX):].strip()
+                    if visitor_text.casefold().startswith(
+                        CONTACT_PREFIX.casefold()
+                    )
+                    else ""
+                )
+
+                if not valid_contact_email(email):
+                    assistant_response = (
+                        "That email doesn't look valid. "
+                        "Please use "
+                        "'Share my email: you@example.com' "
+                        "or reply 'No thanks'."
+                    )
+                    keep_offer = True
+
+                else:
+                    assistant_response = forward_contact_email(
+                        session_id=session_id,
+                        email=email,
+                        original_question=pending_question,
+                    )
+
+            # Do not store the email in conversation history
+            # or send it to Bedrock.
+            conversation.append({
+                "role": "user",
+                "content": (
+                    "[Private contact submission]"
+                    if not is_decline
+                    else "No thanks"
+                ),
+            })
+
+            assistant_record = {
+                "role": "assistant",
+                "content": assistant_response,
+            }
+
+            if keep_offer:
+                assistant_record["pending_contact_for"] = (
+                    pending_question
+                )
+                assistant_record["contact_offered_at"] = offered_at
+
+            conversation.append(assistant_record)
+            save_conversation(session_id, conversation)
+
+            return ChatResponse(
+                response=assistant_response,
+                session_id=session_id,
+            )
+
         # Generate response, including optional tool use.
         assistant_response = call_bedrock(
             conversation,
@@ -506,10 +747,17 @@ async def chat(request: ChatRequest):
             "content": request.message,
         })
 
-        conversation.append({
+        assistant_record = {
             "role": "assistant",
             "content": assistant_response,
-        })
+        }
+
+        # Record a pending invitation only after confirmed Slack delivery.
+        if assistant_response == CONFIRMED_NOTIFICATION_REPLY:
+            assistant_record["pending_contact_for"] = request.message
+            assistant_record["contact_offered_at"] = int(time.time())
+
+        conversation.append(assistant_record)
 
         # Persist conversation.
         save_conversation(
