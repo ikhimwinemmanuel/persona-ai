@@ -1,18 +1,33 @@
 
 # PersonaAI
 
+
 PersonaAI is a full-stack AI assistant that answers questions about my professional background, technical skills, experience, and projects.
 
-Built with Next.js and FastAPI, the application uses Amazon Bedrock (Nova 2 Lite) to generate responses using information from JSON, text, and PDF files. Conversation history is stored in Amazon S3, allowing conversations to continue across requests using session IDs.
+Built with Next.js and FastAPI, the application uses Retrieval-Augmented Generation (RAG) to retrieve relevant information from my professional document knowledge base. The retrieval pipeline combines FAISS semantic search and BM25 keyword search using Reciprocal Rank Fusion (RRF). Amazon Titan Text Embeddings V2 generates embeddings, while Amazon Bedrock (Nova 2 Lite) generates responses grounded in the retrieved information.
+
+The application also supports native Amazon Bedrock tool calling. When a visitor asks a legitimate professional question requiring my personal input, PersonaAI can forward this enquiry to Slack by requesting the **NOTIFY_OWNER** tool i created. Visitors can optionally share their email address for a personal follow-up.
+
+Conversation history is stored in Amazon S3 using session IDs which aids memory.
 
 The application is deployed on AWS, with the frontend hosted on Amazon S3 and delivered through CloudFront, and the FastAPI backend running on AWS Lambda behind API Gateway.
+
 The AWS infrastructure is provisioned using Terraform, with remote state stored in Amazon S3. GitHub Actions automates code validation and deployment to AWS using OpenID Connect (OIDC) for secure authentication.
 
 **Live Demo:** https://d2p51fync7zgnd.cloudfront.net 
 
+
 ## Walkthrough
 
+### PersonaAI — RAG-Powered Assistant
+
 ![PersonaAI Demo](docs/demo/personaai-demo.gif)
+
+### Native Bedrock Tool Calling and Slack Notifications
+
+![PersonaAI Tool Calling Demo](docs/demo/personaai-tool-calling-demo.gif)
+
+
 
 ## What the Application Does
 
@@ -21,11 +36,18 @@ Visitors can ask PersonaAI about my education, professional experience, technica
 When a message is submitted:
 
 1. FastAPI retrieves the conversation history associated with the session ID from Amazon S3.
-2. The backend constructs a system prompt using information from JSON, text files, and an extracted resume PDF.
-3. The system prompt, conversation history, and user message are sent to Amazon Bedrock using the Converse API.
-4. The generated response is returned to the frontend, and the updated conversation is saved to S3.
+2. Amazon Titan Text Embeddings V2 generates an embedding for the visitor's question.
+3. The RAG pipeline retrieves relevant information using FAISS semantic search and BM25 keyword search, combining their rankings through Reciprocal Rank Fusion (RRF).
+4. The retrieved context, conversation history, and user message are sent to Amazon Bedrock using the Converse API.
+5. Amazon Nova 2 Lite generates a response grounded in the retrieved information, which is returned to the frontend and rendered using Markdown.
+6. The updated conversation is saved to Amazon S3.
 
-The application supplies context to the language model at inference time rather than fine-tuning the model.
+For professional enquiries requiring my personal input, PersonaAI can use native Bedrock tool calling to send a notification to Slack. The backend validates the request and uses S3 to prevent duplicate notifications within a session and notification window.
+
+Visitors can also voluntarily share their email address for a personal follow-up. The backend validates the email and forwards it to Slack without storing the raw address in ordinary conversation history.
+
+The application uses RAG to provide relevant context at inference time.
+
 
 ## AWS Architecture
 
@@ -35,7 +57,13 @@ The Next.js frontend is exported as static files and hosted on Amazon S3. CloudF
 
 API Gateway forwards chat requests to AWS Lambda, where Mangum connects the Lambda execution environment to FastAPI.
 
-The backend handles AI requests and stores conversation histories in a separate, private S3 bucket.
+
+The backend handles AI requests using a hybrid RAG pipeline that combines FAISS semantic search and BM25 keyword retrieval. The knowledge index is packaged with the AWS Lambda deployment, while Amazon Bedrock provides embeddings and response generation.
+
+For professional enquiries requiring my personal input, native Amazon Bedrock tool calling enables the backend to send notifications to Slack. Amazon S3 is used for conversation history storage and duplicate notification protection.
+
+Conversation histories are stored in a separate, private Amazon S3 bucket.
+
 
 ### Infrastructure as Code
 
@@ -62,15 +90,16 @@ The following screenshots show the AWS infrastructure used to deploy PersonaAI.
 
 ## Tech Stack
 
-| Component               | Technologies                                   |
-|-------------------------|------------------------------------------------|
-| Frontend                | Next.js, React, TypeScript, Tailwind CSS       |
-| Backend                 | Python, FastAPI, Pydantic, Mangum              |
-| AI                      | Amazon Bedrock (Nova 2 Lite), boto3            |
-| Cloud                   | AWS Lambda, API Gateway, Amazon S3, CloudFront |
-| Infrastructure as Code  | Terraform, S3 remote state                     |
-| CI/CD                   | GitHub Actions, AWS OIDC                       |
-| Development & Packaging | Docker, uv, Git, GitHub                        |
+| Component                   | Technologies                                                       |
+|-----------------------------|--------------------------------------------------------------------|
+| Frontend                    | Next.js, React, TypeScript, Tailwind CSS, React Markdown           |
+| Backend                     | Python, FastAPI, Pydantic, Mangum                                  |
+| AI                          | Amazon Bedrock (Nova 2 Lite),Titan Text Embeddings V2, boto3,boto3 |
+| Tool Calling & Notifications| Bedrock Converse API, Python, Slack incoming Webhooks              |
+| Cloud                       | AWS Lambda, API Gateway, Amazon S3, CloudFront                     |
+| Infrastructure as Code (iac)| Terraform, S3 remote state                                         |
+| CI/CD                       | GitHub Actions, AWS OIDC                                           |
+| Development & Packaging     | Docker, uv, Git, GitHub                                            |
 
 ## Deployment and Testing
 
@@ -94,6 +123,14 @@ The following functionality has been tested:
 - Next.js production build and static deployment to Amazon S3.
 - Chat functionality through the CloudFront-hosted frontend.
 - Local and mocked S3 conversation-storage tests.
+- Hybrid RAG retrieval using FAISS and BM25.
+- Amazon Bedrock Converse API integration with native tool calling.
+- Successful Slack notification delivery from the deployed AWS Lambda.
+- S3-based duplicate notification protection.
+- Optional visitor email forwarding after explicit consent.
+- Contact-submission privacy verification using simulated conversation storage, ensuring the raw email is not saved in
+conversation history or sent to Bedrock.
+
 
 The application supports local JSON conversation storage for development and Amazon S3 storage when deployed to AWS.
 
@@ -101,6 +138,10 @@ The application supports local JSON conversation storage for development and Ama
 
 ```text
 
+
+## Project Structure
+
+```text
 PersonaAI/
 ├── .github/
 │   └── workflows/
@@ -113,28 +154,73 @@ PersonaAI/
 │   │   ├── facts.json
 │   │   ├── style.txt
 │   │   └── summary.txt
+│   ├── index/
+│   │   ├── chunks.json
+│   │   └── index.faiss
+│   ├── .python-version
+│   ├── bm25.py
+│   ├── build_index.py
 │   ├── context.py
 │   ├── deploy.py
+│   ├── embeddings.py
+│   ├── hybrid.py
 │   ├── lambda_handler.py
 │   ├── me.txt
+│   ├── notification_guard.py
 │   ├── pyproject.toml
+│   ├── rag_pipeline.py
+│   ├── requirements-lambda.txt
+│   ├── requirements.txt
 │   ├── resources.py
+│   ├── retrieval.py
 │   ├── server.py
+│   ├── slack_client.py
+│   ├── test_bm25.py
+│   ├── test_context.py
+│   ├── test_embeddings.py
+│   ├── test_faiss.py
+│   ├── test_hybrid.py
+│   ├── test_notification_guard.py
+│   ├── test_rag_pipeline.py
+│   ├── test_retrieval.py
+│   ├── test_server_rag.py
+│   ├── test_slack_client.py
 │   ├── test_storage.py
+│   ├── test_tool_handler.py
+│   ├── test_tools.py
+│   ├── tool_handler.py
+│   ├── tools.py
 │   └── uv.lock
 ├── frontend/
 │   ├── app/
+│   │   ├── favicon.ico
 │   │   ├── globals.css
 │   │   ├── layout.tsx
 │   │   └── page.tsx
 │   ├── components/
 │   │   └── twin.tsx
 │   ├── public/
+│   │   ├── file.svg
+│   │   ├── globe.svg
+│   │   ├── next.svg
+│   │   ├── vercel.svg
+│   │   └── window.svg
+│   ├── .gitignore
+│   ├── AGENTS.md
+│   ├── README.md
+│   ├── eslint.config.mjs
 │   ├── next.config.ts
-│   └── package.json
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── postcss.config.mjs
+│   └── tsconfig.json
 ├── terraform/
+│   ├── .terraform.lock.hcl
 │   ├── backend.tf
+│   ├── deployment_artifacts.tf
+│   ├── github_actions_deployment.tf
 │   ├── main.tf
+│   ├── notification_guard.tf
 │   ├── outputs.tf
 │   ├── variables.tf
 │   └── versions.tf
@@ -143,6 +229,8 @@ PersonaAI/
 ├── docs/
 │   ├── architecture/
 │   │   └── personaai-architecture.drawio.png
+│   ├── demo/
+│   │   └── personaai-demo.gif
 │   ├── infrastructure/
 │   │   └── terraform.md
 │   └── screenshots/
@@ -166,10 +254,20 @@ PersonaAI/
 Create a `.env` file inside `backend/`:
 
 ```env
+
 DEFAULT_AWS_REGION=us-east-1
 BEDROCK_MODEL_ID=global.amazon.nova-2-lite-v1:0
 USE_S3=false
 CORS_ORIGINS=http://localhost:3000
+
+# Slack notifications
+ENABLE_SLACK_NOTIFICATIONS=false
+SLACK_WEBHOOK_URL=your_slack_webhook_url_here
+
+# S3 notification deduplication
+S3_REGION=ap-southeast-2
+S3_BUCKET=your_s3_bucket_name_here
+
 ```
 
 From the `backend/` directory:
