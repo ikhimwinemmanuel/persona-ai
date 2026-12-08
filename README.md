@@ -137,6 +137,7 @@ conversation history or sent to Bedrock.
 The application supports local JSON conversation storage for development and Amazon S3 storage when deployed to AWS.
 
 
+
 ## Project Structure
 
 ```text
@@ -155,6 +156,20 @@ PersonaAI/
 │   ├── index/
 │   │   ├── chunks.json
 │   │   └── index.faiss
+│   ├── tests/
+│   │   ├── test_bm25.py
+│   │   ├── test_context.py
+│   │   ├── test_embeddings.py
+│   │   ├── test_faiss.py
+│   │   ├── test_hybrid.py
+│   │   ├── test_notification_guard.py
+│   │   ├── test_rag_pipeline.py
+│   │   ├── test_retrieval.py
+│   │   ├── test_server_rag.py
+│   │   ├── test_slack_client.py
+│   │   ├── test_storage.py
+│   │   ├── test_tool_handler.py
+│   │   └── test_tools.py
 │   ├── .python-version
 │   ├── bm25.py
 │   ├── build_index.py
@@ -173,19 +188,6 @@ PersonaAI/
 │   ├── retrieval.py
 │   ├── server.py
 │   ├── slack_client.py
-│   ├── test_bm25.py
-│   ├── test_context.py
-│   ├── test_embeddings.py
-│   ├── test_faiss.py
-│   ├── test_hybrid.py
-│   ├── test_notification_guard.py
-│   ├── test_rag_pipeline.py
-│   ├── test_retrieval.py
-│   ├── test_server_rag.py
-│   ├── test_slack_client.py
-│   ├── test_storage.py
-│   ├── test_tool_handler.py
-│   ├── test_tools.py
 │   ├── tool_handler.py
 │   ├── tools.py
 │   └── uv.lock
@@ -228,9 +230,8 @@ PersonaAI/
 │   ├── architecture/
 │   │   └── personaai-architecture.drawio.png
 │   ├── demo/
-│   │   └── personaai-demo.gif
-|   |   └── personaai-tool-calling-demo.gif
-|   |
+│   │   ├── personaai-demo.gif
+│   │   └── personaai-tool-calling-demo.gif
 │   ├── infrastructure/
 │   │   └── terraform.md
 │   └── screenshots/
@@ -244,6 +245,8 @@ PersonaAI/
 └── README.md
 
 ```
+
+
 
 ## Local Development
 
