@@ -3,6 +3,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from observability import observe
 
 from embeddings import embed_text
 from retrieval import load_faiss_index
@@ -18,6 +19,13 @@ def get_knowledge_index():
     return load_faiss_index(str(INDEX_DIR))
 
 
+# Trace hybrid retrieval with email masking.
+@observe(
+    name="hybrid-rag-retrieval",
+    as_type="retriever",
+    capture_input=True,
+    capture_output=True,
+)
 def retrieve_context(question: str, top_k: int = 3) -> list[dict]:
     """Retrieve relevant professional information."""
 

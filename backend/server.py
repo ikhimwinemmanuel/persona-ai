@@ -22,6 +22,7 @@ import time
 
 from notification_guard import deliver_notification_once
 from slack_client import send_slack_notification
+from observability import langfuse, observe
 
 
 # Load local environment variables.
@@ -358,9 +359,46 @@ def notification_visitor_response(result: dict) -> str:
     )
 
 
+# Trace Bedrock generation and token usage.
+def traced_converse(**kwargs):
+    with langfuse.start_as_current_observation(
+        name="bedrock-generation",
+        as_type="generation",
+        model=kwargs["modelId"],
+        input={
+            "system": kwargs.get("system"),
+            "messages": kwargs.get("messages"),
+            "toolConfig": kwargs.get("toolConfig"),
+        },
+        model_parameters=kwargs.get("inferenceConfig"),
+    ) as generation:
+
+        response = bedrock_client.converse(**kwargs)
+        usage = response.get("usage", {})
+
+        generation.update(
+            output=response.get("output"),
+            usage_details={
+                "input": usage.get("inputTokens", 0),
+                "output": usage.get("outputTokens", 0),
+                "total": usage.get("totalTokens", 0),
+            } if usage else None,
+            metadata={
+                "stop_reason": response.get("stopReason"),
+            },
+        )
+
+        return response
 
 
 # Amazon Bedrock inference
+# Trace the AI workflow with email masking.
+@observe(
+    name="personaai-ai-workflow",
+    as_type="span",
+    capture_input=True,
+    capture_output=True,
+)
 def call_bedrock(
     conversation: List[Dict],
     user_message: str,
@@ -410,7 +448,7 @@ def call_bedrock(
     try:
         # 5. First Bedrock request.
         # Nova can answer normally or request notify_owner.
-        response = bedrock_client.converse(
+        response = traced_converse(
             modelId=BEDROCK_MODEL_ID,
             system=[{
                 "text": rag_system_prompt()
@@ -456,14 +494,26 @@ def call_bedrock(
                 #
                 # When disabled:
                 # Validation only, no external action.
-                result = handle_notification_tool(
-                    tool_use=tool_requests[0],
-                    visitor_question=user_message,
-                    session_id=session_id,
-                    execute=ENABLE_SLACK_NOTIFICATIONS,
-                    s3_client=notification_s3,
-                    bucket=S3_BUCKET,
-                )
+                # Trace the notification tool request and outcome.
+                with langfuse.start_as_current_observation(
+                    name="notify-owner",
+                    as_type="tool",
+                    input=tool_requests[0],
+                    metadata={
+                        "execute": ENABLE_SLACK_NOTIFICATIONS,
+                    },
+                ) as tool:
+
+                    result = handle_notification_tool(
+                        tool_use=tool_requests[0],
+                        visitor_question=user_message,
+                        session_id=session_id,
+                        execute=ENABLE_SLACK_NOTIFICATIONS,
+                        s3_client=notification_s3,
+                        bucket=S3_BUCKET,
+                    )
+
+                    tool.update(output=result)
 
             except ValueError as error:
                 print(
@@ -521,7 +571,7 @@ def call_bedrock(
             # The visitor-facing confirmation comes from
             # Python, not the model's generated wording.
             try:
-                follow_up = bedrock_client.converse(
+                follow_up = traced_converse(
                     modelId=BEDROCK_MODEL_ID,
                     system=[{
                         "text": rag_system_prompt()
