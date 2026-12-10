@@ -17,6 +17,7 @@ ZIP_PATH = BUILD_DIR / "personaai-lambda.zip"
 APP_FILES = [
     "server.py",
     "lambda_handler.py",
+    "observability.py",
     "context.py",
     "resources.py",
     "retrieval.py",
