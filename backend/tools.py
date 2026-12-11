@@ -5,10 +5,12 @@ NOTIFY_OWNER_TOOL = {
     "toolSpec": {
         "name": "notify_owner",
         "description": (
-            "Notify Emmanuel when a visitor asks a relevant "
-            "professional question that cannot be answered "
-            "using the available knowledge. "
-            "Do not use for unrelated questions."
+            "Notify Emmanuel about legitimate professional enquiries "
+            "requiring his personal input, including interview scheduling, "
+            "job opportunities, recruitment enquiries and start-date "
+            "availability. Use this tool instead of redirecting visitors "
+            "to his portfolio. Do not use for unrelated questions or "
+            "confidential information requests."
         ),
         "inputSchema": {
             "json": {
