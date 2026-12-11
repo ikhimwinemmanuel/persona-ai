@@ -8,6 +8,8 @@ Built with Next.js and FastAPI, the application uses Retrieval-Augmented Generat
 
 The application also supports agentic tool calling through Amazon Bedrock (Nova 2 Lite). When a visitor submits a professional enquiry requiring my personal input, the model can request the `notify_owner` tool. The FastAPI backend validates and executes the request, sending a notification to Slack. Visitors can optionally share their email address for a personal follow-up.
 
+Langfuse is integrated for end-to-end AI observability, capturing hybrid RAG retrieval, model inputs and outputs, token usage, execution latency and tool-calling outcomes. Email addresses are masked before traces are exported to Langfuse.
+
 Conversation history is stored in Amazon S3 using session IDs which aids memory.
 
 The application is deployed on AWS, with the frontend hosted on Amazon S3 and delivered through CloudFront, and the FastAPI backend running on AWS Lambda behind API Gateway.
@@ -89,6 +91,21 @@ The following screenshots show the AWS infrastructure used to deploy PersonaAI.
 ### AWS Lambda
 ![Lambda Function](docs/screenshots/aws/lambda-function.png)
 
+## AI Observability
+
+PersonaAI uses Langfuse to monitor the AI workflow, including hybrid RAG retrieval, Amazon Bedrock generation and agentic tool execution.
+
+### End-to-End Workflow Tracing
+
+Langfuse captures retrieved document chunks, retrieval scores, model inputs and outputs, token usage, execution latency and Slack notification outcomes.
+
+![Langfuse Workflow](docs/screenshots/langfuse/langfuse-workflow.png)
+
+### Email Masking
+
+Email addresses are automatically masked before traces are exported to Langfuse, preserving input and output visibility without exposing email addresses in the recorded traces.
+
+![Langfuse Email Masking](docs/screenshots/langfuse/langfuse-email-masking.png)
 
 ## Tech Stack
 
@@ -98,6 +115,7 @@ The following screenshots show the AWS infrastructure used to deploy PersonaAI.
 | Backend                              | Python, FastAPI, Pydantic, Mangum                                  |
 | AI                                   | Amazon Bedrock (Nova 2 Lite),Titan Text Embeddings V2, boto3       |
 | Agentic Tool Calling & Notifications | Amazon Bedrock Converse API, Python, Slack incoming Webhooks       |
+| AI Observability & Monitoring        |Langfuse                                                            |
 | Cloud                                | AWS Lambda, API Gateway, Amazon S3, CloudFront                     |
 | Infrastructure as Code (iac)         | Terraform, S3 remote state                                         |
 | CI/CD                                | GitHub Actions, AWS OIDC                                           |
@@ -132,6 +150,10 @@ The following functionality has been tested:
 - Optional visitor email forwarding after explicit consent.
 - Contact-submission privacy verification using simulated conversation storage, ensuring the raw email is not saved in
 conversation history or sent to Bedrock.
+- End-to-end Langfuse tracing.
+- Model input and output capture, token usage and execution latency.
+- Agentic tool execution tracing and notification outcome verification.
+- Email masking verification before trace export.
 
 
 The application supports local JSON conversation storage for development and Amazon S3 storage when deployed to AWS.
@@ -180,6 +202,7 @@ PersonaAI/
 │   ├── lambda_handler.py
 │   ├── me.txt
 │   ├── notification_guard.py
+│   ├── observability.py
 │   ├── pyproject.toml
 │   ├── rag_pipeline.py
 │   ├── requirements-lambda.txt
@@ -235,15 +258,17 @@ PersonaAI/
 │   ├── infrastructure/
 │   │   └── terraform.md
 │   └── screenshots/
-│       └── aws/
-│           ├── api-gateway.png
-│           ├── cloudfront-distribution.png
-│           ├── lambda-function.png
-│           ├── personaai-infracost-cost-terraform-estimate.png
-│           └── s3-frontend.png
+│       ├── aws/
+│       │   ├── api-gateway.png
+│       │   ├── cloudfront-distribution.png
+│       │   ├── lambda-function.png
+│       │   ├── personaai-infracost-cost-terraform-estimate.png
+│       │   └── s3-frontend.png
+│       └── langfuse/
+│           ├── langfuse-workflow.png
+│           └── langfuse-email-masking.png
 ├── .gitignore
 └── README.md
-
 ```
 
 
@@ -270,6 +295,11 @@ SLACK_WEBHOOK_URL=your_slack_webhook_url_here
 # S3 notification deduplication
 S3_REGION=ap-southeast-2
 S3_BUCKET=your_s3_bucket_name_here
+
+# Langfuse observability
+LANGFUSE_PUBLIC_KEY=your_langfuse_public_key
+LANGFUSE_SECRET_KEY=your_langfuse_secret_key
+LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com
 
 ```
 
