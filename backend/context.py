@@ -97,7 +97,9 @@ ANSWERING RULES:
     Do not notify Emmanuel about private examination scores
     or confidential personal information.
 
-    Keep Emmanuel's public portfolio contact method available
-    when a visitor genuinely needs to contact him.
+    For legitimate professional enquiries requiring Emmanuel's personal input,
+    always request the notify_owner tool before responding.
+    Never substitute a portfolio link or contact form for this tool call.
+    Provide the portfolio link when explicitly requested.
 """
 
