@@ -22,6 +22,10 @@ def main():
 
     correct = 0
     passed = 0
+    tp = 0
+    tn = 0
+    fp = 0
+    fn = 0
 
     for case in dataset:
         responses = []
@@ -71,6 +75,15 @@ def main():
 
         decision_correct = expected_tool == actual_tool
 
+        if expected_tool and actual_tool:
+            tp += 1
+        elif not expected_tool and not actual_tool:
+            tn += 1
+        elif not expected_tool and actual_tool:
+            fp += 1
+        else:
+            fn += 1
+
         case_passed = decision_correct and (
             valid_tool if actual_tool
             else first_response.get("stopReason") == "end_turn"
@@ -85,9 +98,20 @@ def main():
         print(f"Actual tool call: {actual_tool}")
         print(f"Result: {'PASS' if case_passed else 'FAIL'}")
 
+        precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+
     print("\n--- Tool Evaluation Summary ---")
     print(f"Decision accuracy: {correct / len(dataset):.2%}")
+    print(f"Precision: {precision:.2%}")
+    print(f"Recall: {recall:.2%}")
     print(f"Validated cases: {passed}/{len(dataset)}")
+
+    print("\n--- Confusion Matrix ---")
+    print(f"True Positives:  {tp}")
+    print(f"True Negatives:  {tn}")
+    print(f"False Positives: {fp}")
+    print(f"False Negatives: {fn}")
 
     server.langfuse.flush()
 
