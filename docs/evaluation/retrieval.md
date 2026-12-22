@@ -7,7 +7,7 @@ BM25 and hybrid search in PersonaAI.
 
 ## Methodology
 
-- Evaluation dataset: 8 answerable questions
+- [Evaluation dataset](../../backend/evaluation/dataset.json): 8 answerable questions
 - Knowledge base: 11 document chunks
 - Retrieval depth: K = 5
 - Metrics: Recall@5 and Mean Reciprocal Rank (MRR@5)
@@ -36,6 +36,8 @@ BM25 and hybrid search in PersonaAI.
   answer accuracy.
 
 ## Reproducing the Evaluation
+
+[View Retrieval Evaluation Script](../../backend/evaluation/evaluate_retrieval.py)
 
 From the backend directory, run:
 
