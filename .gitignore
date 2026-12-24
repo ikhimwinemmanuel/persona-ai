@@ -27,3 +27,6 @@ crash.*.log
 
 # Generated RAG index
 backend/index/
+
+# Local evaluation outputs
+backend/evaluation/results/
